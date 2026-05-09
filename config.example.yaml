@@ -1,0 +1,32 @@
+data_dir: data
+request_interval_seconds: 1.5
+
+web_auth:
+  username: admin
+  password: "change-me"
+  secret_key: "replace-with-a-long-random-secret"
+  session_ttl_hours: 24
+
+notifications:
+  backend: null
+  auto_push_latest: true
+
+  bark:
+    base_url: https://api.day.app
+    device_key: ""
+    sound: null
+    group: wechat-mp-scraper
+    level: active
+    format: markdown
+
+  serverchan:
+    base_url: https://sctapi.ftqq.com
+    send_key: ""
+    format: markdown
+
+  pushplus:
+    webhook: https://www.pushplus.plus/send
+    token: ""
+    topic: null
+    template: markdown
+    channel: wechat

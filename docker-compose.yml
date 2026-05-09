@@ -1,0 +1,47 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wechat-mp-api
+    working_dir: /app
+    command: ["/app/.venv/bin/uvicorn", "wechat_mp_scraper.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./data:/app/data
+    ports:
+      - "15304:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wechat-mp-scheduler
+    working_dir: /app
+    command: ["/app/.venv/bin/scraper", "scheduler", "start"]
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./data:/app/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: wechat-mp-frontend
+    ports:
+      - "15303:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped

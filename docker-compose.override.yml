@@ -1,0 +1,19 @@
+services:
+  api:
+    volumes:
+      - ./src:/app/src
+      - ./README.md:/app/README.md
+    command:
+      [
+        "/app/.venv/bin/uvicorn",
+        "wechat_mp_scraper.api.app:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+      ]
+  scheduler:
+    volumes:
+      - ./src:/app/src
+      - ./README.md:/app/README.md

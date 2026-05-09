@@ -1,0 +1,35 @@
+[project]
+name = "wechat-mp-scraper"
+version = "0.1.0"
+description = "WeChat public platform scraper"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "PyYAML>=6.0",
+    "pillow>=11.0",
+    "typer>=0.12",
+    "aiosqlite>=0.20",
+    "apscheduler>=3.10",
+    "anyio>=4.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "respx>=0.21",
+]
+
+[project.scripts]
+scraper = "wechat_mp_scraper.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wechat_mp_scraper"]
