@@ -1,6 +1,6 @@
 from pathlib import Path
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 
 import anyio
 
@@ -15,6 +15,9 @@ from wechat_mp_scraper.db.repositories.wechat_account_repo import WechatAccountR
 from web_api_helpers import authenticated_client, create_test_app
 from wechat_mp_scraper.api import deps as web_deps
 from wechat_mp_scraper.api.deps import get_article_content_service, get_task_execution
+from wechat_mp_scraper.api.services.web_login_manager import WebLoginManager
+from wechat_mp_scraper.auth.login import LoginSessionContext, LoginStatus, ScanStatus
+from wechat_mp_scraper.auth.session import SessionState, SessionStore
 from wechat_mp_scraper.models.article import ArticleListItem, ArticleListResponse
 from wechat_mp_scraper.services import task_service as task_service_module
 
@@ -43,6 +46,40 @@ def _task_payload(*, name: str, fakeid: str, account_name: str, account_alias: s
         "accountAlias": account_alias,
         "cronExpr": cron_expr,
     }
+
+
+class FakeWechatMpLoginClient:
+    async def prepare_qrcode_login(self) -> LoginSessionContext:
+        return LoginSessionContext(
+            session_id="session-1",
+            fingerprint="fingerprint-1",
+            qrcode_url="https://mp.weixin.qq.com/cgi-bin/scanloginqrcode?action=getqrcode",
+            cookies={"bizuin": "123"},
+        )
+
+    async def fetch_qrcode_image(self, context: LoginSessionContext) -> bytes:
+        del context
+        return b"fake-qrcode-image"
+
+    async def poll_scan_status(self, context: LoginSessionContext) -> ScanStatus:
+        del context
+        return ScanStatus(status=LoginStatus.WAITING_FOR_SCAN)
+
+    async def complete_login(self, context: LoginSessionContext) -> SessionState:
+        del context
+        return SessionState(
+            token="saved-token",
+            cookies={"bizuin": "123"},
+            user_agent="fake-agent",
+        )
+
+    async def close(self) -> None:
+        return None
+
+
+class FakeLoginClientFactory:
+    def __call__(self) -> FakeWechatMpLoginClient:
+        return FakeWechatMpLoginClient()
 
 
 def test_create_task_and_list_with_enabled_filter(tmp_path, monkeypatch) -> None:
@@ -107,7 +144,7 @@ def test_create_task_and_list_with_enabled_filter(tmp_path, monkeypatch) -> None
                 "lastStatus": None,
                 "lastError": None,
                 "lastRunAt": None,
-                "nextRunAt": "2026-04-16T12:00:00+08:00",
+                "nextRunAt": "2026-04-16 12:00:00",
             }
         ],
         "page": 1,
@@ -182,13 +219,99 @@ def test_list_tasks_applies_pagination_window(tmp_path, monkeypatch) -> None:
                 "lastStatus": None,
                 "lastError": None,
                 "lastRunAt": None,
-                "nextRunAt": "2026-04-16T12:00:00+08:00",
+                "nextRunAt": "2026-04-16 12:00:00",
             }
         ],
         "page": 2,
         "pageSize": 1,
         "total": 3,
     }
+
+
+def test_list_tasks_returns_shanghai_time_without_iso_separator(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        task_service_module,
+        "_default_now",
+        lambda timezone: datetime.fromisoformat("2026-05-20T15:59:18+08:00"),
+    )
+    client = authenticated_client()
+    account_id = _create_wechat_account(tmp_path)
+
+    create_response = client.post(
+        "/api/v1/tasks",
+        json={
+            "wechatAccountId": account_id,
+            "name": "reqable-hourly",
+            "fakeid": "Mzk0ODcxODM2Mg==",
+            "accountName": "Reqable",
+            "accountAlias": "reqable",
+            "cronExpr": "0 * * * *",
+        },
+    )
+
+    assert create_response.status_code == 201
+    assert create_response.json()["nextRunAt"] == "2026-05-20 16:00:00"
+
+
+def test_account_and_login_timestamps_use_shanghai_display_format(tmp_path, monkeypatch) -> None:
+    async def insert_with_utc_timestamp() -> int:
+        database = Database(tmp_path / "data" / "wechat_mp.db")
+        await database.initialize()
+        async with database.connect() as conn:
+            account_id = await WechatAccountRepository(conn).create(
+                name="测试账号",
+                session_file="sessions/account-1.json",
+                bizuin="1",
+                slave_user="gh_test",
+            )
+            await conn.execute(
+                """
+                UPDATE wechat_accounts
+                SET last_login_at = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    "2026-05-20T07:58:13.404058+00:00",
+                    "2026-05-20T07:58:13.404058+00:00",
+                    account_id,
+                ),
+            )
+            return account_id
+
+    monkeypatch.chdir(tmp_path)
+    account_id = anyio.run(insert_with_utc_timestamp)
+    client = authenticated_client()
+
+    accounts_response = client.get("/api/v1/accounts?page=1&pageSize=20")
+
+    assert accounts_response.status_code == 200
+    assert accounts_response.json()["items"][0] == {
+        "id": account_id,
+        "name": "测试账号",
+        "bizuin": "1",
+        "slaveUser": "gh_test",
+        "status": "available",
+        "lastLoginAt": "2026-05-20 15:58:13",
+        "lastCheckedAt": None,
+        "updatedAt": "2026-05-20 15:58:13",
+    }
+
+    manager = WebLoginManager(
+        session_store=SessionStore(tmp_path / "session.json"),
+        login_client_factory=FakeLoginClientFactory(),
+    )
+    monkeypatch.setattr(manager, "_utcnow", lambda: datetime(2026, 5, 20, 7, 58, 13, 404058, tzinfo=UTC))
+    app = create_test_app(tmp_path)
+    app.dependency_overrides[web_deps.get_web_login_manager] = lambda: manager
+    login_client = authenticated_client(app)
+
+    login_response = login_client.post("/api/v1/session/login")
+
+    assert login_response.status_code == 200
+    login_payload = login_response.json()
+    assert login_payload["createdAt"] == "2026-05-20 15:58:13"
+    assert login_payload["expiresAt"] == "2026-05-20 16:01:13"
 
 
 def test_create_task_returns_invalid_input_for_invalid_cron(tmp_path, monkeypatch) -> None:

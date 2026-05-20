@@ -17,6 +17,7 @@ from wechat_mp_scraper.api.schemas.accounts import (
     WechatAccountResponse,
     WechatAccountUpdateRequest,
 )
+from wechat_mp_scraper.api.schemas.common import format_shanghai_time
 from wechat_mp_scraper.db.repositories.task_repo import TaskRepository
 from wechat_mp_scraper.db.repositories.wechat_account_repo import WechatAccountRepository
 
@@ -30,9 +31,7 @@ class WechatAccountInUseError(Exception):
 
 
 def _serialize_timestamp(value: object | None) -> str | None:
-    if value is None:
-        return None
-    return str(value)
+    return format_shanghai_time(value)
 
 
 def _to_wechat_account_response(row: dict[str, object]) -> WechatAccountResponse:

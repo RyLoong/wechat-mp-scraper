@@ -173,8 +173,8 @@ def test_task_detail_endpoint_returns_task_row(tmp_path, monkeypatch) -> None:
         "pausedReason": None,
         "lastStatus": "success",
         "lastError": None,
-        "lastRunAt": "2026-04-10T08:00:00",
-        "nextRunAt": "2026-04-16T12:00:00+08:00",
+        "lastRunAt": "2026-04-10 16:00:00",
+        "nextRunAt": "2026-04-16 12:00:00",
     }
 
 
@@ -195,8 +195,8 @@ def test_task_runs_endpoint_returns_paginated_rows(tmp_path, monkeypatch) -> Non
                 "status": "success",
                 "newCount": 2,
                 "errorMsg": None,
-                "startedAt": "2026-04-10T08:00:00",
-                "endedAt": "2026-04-10T08:01:00",
+                "startedAt": "2026-04-10 16:00:00",
+                "endedAt": "2026-04-10 16:01:00",
             }
         ],
         "page": 1,

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from wechat_mp_scraper.db.repositories.article_repo import ArticleRepository
@@ -15,6 +13,7 @@ from wechat_mp_scraper.api.deps import (
     get_task_service,
 )
 from wechat_mp_scraper.api.schemas.articles import ArticleListResponse, ArticleResponse
+from wechat_mp_scraper.api.schemas.common import format_shanghai_time
 from wechat_mp_scraper.api.schemas.runs import TaskRunListResponse, TaskRunResponse
 from wechat_mp_scraper.api.schemas.tasks import (
     TaskCreateRequest,
@@ -27,11 +26,7 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 
 
 def _serialize_timestamp(value: object | None) -> str | None:
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        return str(value)
-    return datetime.fromisoformat(value).isoformat()
+    return format_shanghai_time(value)
 
 
 def _to_article_response(row: dict[str, object]) -> ArticleResponse:

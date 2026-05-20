@@ -20,6 +20,13 @@ def _default_now(timezone: str) -> datetime:
     return datetime.now(ZoneInfo(timezone))
 
 
+def _with_timezone(value: datetime, timezone: str) -> datetime:
+    target_tz = ZoneInfo(timezone)
+    if value.tzinfo is None:
+        return value.replace(tzinfo=target_tz)
+    return value.astimezone(target_tz)
+
+
 class TaskService:
     def __init__(
         self,
@@ -128,7 +135,7 @@ class TaskService:
         except ValueError:
             return None
 
-        next_run = trigger.get_next_fire_time(None, self._now_provider(self._timezone))
+        next_run = trigger.get_next_fire_time(None, _with_timezone(self._now_provider(self._timezone), self._timezone))
         if next_run is None:
             return None
         return next_run.isoformat()

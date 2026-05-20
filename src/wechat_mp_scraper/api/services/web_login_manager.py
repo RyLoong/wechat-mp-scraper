@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import anyio
 
+from wechat_mp_scraper.api.schemas.common import format_shanghai_time
 from wechat_mp_scraper.api.schemas.session import WebLoginResponse, WebLoginStatus
 from wechat_mp_scraper.auth.login import (
     LoginSessionContext,
@@ -293,8 +294,8 @@ class WebLoginManager:
             status=state.status,
             qrcodeUrl=state.qrcode_url,
             qrcodeImageBase64=state.qrcode_image_base64,
-            createdAt=state.created_at.isoformat(),
-            expiresAt=state.expires_at.isoformat() if state.expires_at is not None else None,
+            createdAt=format_shanghai_time(state.created_at) or "",
+            expiresAt=format_shanghai_time(state.expires_at),
             errorMessage=state.error_message,
             sessionSaved=state.session_saved,
         )
